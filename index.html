@@ -1,0 +1,57 @@
+<!doctype html><html lang=fa dir=rtl><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>مقایسه قیمت</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;color:#f2f2f2;font-family:system-ui,Tahoma,sans-serif;padding:22px 16px;background:radial-gradient(circle at 15% 0,#2c2c2c,#050505 60%) fixed}
+.g{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:22px;padding:16px;margin:12px auto;max-width:560px}
+h1{text-align:center;font-size:20px;margin:8px 0}input,button{font:inherit;border-radius:14px;border:1px solid rgba(255,255,255,.2);padding:13px;width:100%;background:rgba(0,0,0,.5);color:#fff}
+button{background:#fff;color:#000;font-weight:700;margin-top:10px;border:0}.p{font-size:19px;font-weight:700}.s{opacity:.65;font-size:13px}a{color:#ccc}
+</style><h1>🛒 مقایسه‌ی هوشمند قیمت</h1><div class=g><input id=q placeholder="مثلاً: Redmi A13 یا قاب گوشی سامسونگ"><button id=b>جستجو</button></div>
+<div class=g id=st hidden></div><div id=out></div><script>
+const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms)),rnd=(a,b)=>a+Math.random()*(b-a);
+const norm=s=>(s||'').replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/٬/g,',').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').toLowerCase().replace(/\s+/g,' ').trim();
+const ACC='قاب کاور گلس محافظ کابل شارژر هندزفری هدفون پایه کیف بند آداپتور برچسب اسکین پد ایرپاد'.split(' ');
+const UAS=['Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36','Mozilla/5.0 (Linux; Android 12; Redmi Note 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36','Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36'];
+const W='/?s={q}&post_type=product',H=(name,d,path,kind='html')=>({name,home:'https://'+d,url:'https://'+d+path,kind});
+const SITES=[H('دیجی‌کالا','www.digikala.com','','digikala'),H('ترب','torob.com','','torob'),H('ایمالز','emalls.ir','/جستجو~q~{q}'),H('تکنولایف','www.technolife.com','/product/list/search?query={q}'),
+H('آوانید','avanid.com',W),H('گوشی‌شاپ','gooshishop.com','/search?q={q}'),H('استپ موبایل','stepmobile.ir',W),H('جیتل','jetel.ir',W),H('کالاوما','kalaoma.com',W),H('تکنوسان','technosun.ir',W),H('فرفره','farfareh.com',W),H('موبونیو','mobonio.com',W)];
+SITES[0].url='https://api.digikala.com/v1/search/?q={q}';
+SITES[1].url='https://api.torob.com/v4/base-product/search/?page=0&sort=popularity&size=24&query={q}&q={q}&source=next';
+async function http(url,h){const C=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;if(!C)throw{message:'فقط داخل اپ کار می‌کند'};
+ const r=await C.get({url,headers:h,connectTimeout:15000,readTimeout:20000});if(r.status>=400)throw{status:r.status};return r}
+const js=r=>typeof r.data==='string'?JSON.parse(r.data):r.data;
+function ld(d,out,base){if(Array.isArray(d))return d.forEach(x=>ld(x,out,base));if(!d||typeof d!=='object')return;
+ const t=d['@type'];if(t==='Product'||(Array.isArray(t)&&t.includes('Product'))){let o=d.offers||{};if(Array.isArray(o))o=o[0]||{};
+  let p=parseInt(norm(String(o.price||o.lowPrice||'')).replace(/,/g,''));if(p){if(o.priceCurrency==='IRR')p=Math.floor(p/10);try{out.push([d.name||'',p,new URL(d.url||base,base).href])}catch(e){}}return}
+ Object.values(d).forEach(v=>{if(v&&typeof v==='object')ld(v,out,base)})}
+const PRICE=/(\d{1,3}(?:,\d{3})+|\d{5,})\s*(تومان|ریال)/g;
+function ph(r,base){const doc=new DOMParser().parseFromString(r.data,'text/html'),out=[];
+ doc.querySelectorAll('script[type="application/ld+json"]').forEach(s=>{try{ld(JSON.parse(s.textContent),out,base)}catch(e){}});if(out.length)return out;
+ const seen=new Set();
+ doc.querySelectorAll('a[href]').forEach(a=>{let href;try{href=new URL(a.getAttribute('href'),base).href}catch(e){return}if(seen.has(href))return;
+  let n=a,ms=[];for(let i=0;i<5;i++){n=n.parentElement;if(!n||n.tagName==='BODY'){n=null;break}ms=[...norm(n.textContent).matchAll(PRICE)];if(ms.length)break}
+  if(!n||!ms.length)return;
+  const pr=ms.map(m=>{const v=+m[1].replace(/,/g,'');return m[2]==='ریال'?Math.floor(v/10):v}).filter(v=>v>=10000);if(!pr.length)return;
+  let title='';[...[...n.querySelectorAll('h2,h3,h4')].map(h=>h.textContent),a.getAttribute('title')||'',a.textContent,...[...n.querySelectorAll('img')].map(i=>i.alt||'')].forEach(c=>{c=c.replace(/\s+/g,' ').trim();if(c.length>title.length&&c.length<200)title=c});
+  if(title.length<6)return;seen.add(href);out.push([title,Math.min(...pr),href])});return out}
+const P={digikala:r=>(js(r).data?.products||[]).flatMap(p=>{try{return[[p.title_fa,Math.floor(p.default_variant.price.selling_price/10),'https://www.digikala.com'+p.url.uri]]}catch(e){return[]}}),
+ torob:r=>(js(r).results||[]).filter(p=>p.price>0).map(p=>[p.name1||p.name2||'',+p.price,new URL(p.web_client_absolute_url||'','https://torob.com').href]),html:ph};
+function relevant(t,q){t=norm(t);q=norm(q);const ts=t.replace(/ /g,'');
+ if(!(q.split(' ').every(w=>t.includes(w)||ts.includes(w))||ts.includes(q.replace(/ /g,''))))return false;return!(ACC.some(w=>t.includes(w))&&!ACC.some(w=>q.includes(w)))}
+const st=m=>{$('st').hidden=false;$('st').textContent=m};
+async function search(q){const key='c:'+norm(q);
+ try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c&&c.r.length&&Date.now()-c.t<108e5)return{r:c.r,rep:c.rep,msg:'از حافظه (کمتر از ۳ ساعت پیش)'}}catch(e){}
+ let found=[],rep=[];
+ for(let i=0;i<SITES.length;i++){const s=SITES[i];st(`در حال بررسی ${s.name} (${i+1}/${SITES.length}) ...`);await sleep(rnd(1000,3000));
+  try{const h={'Accept-Language':'fa-IR,fa;q=0.9,en;q=0.8','User-Agent':UAS[Math.random()*UAS.length|0]};
+   if(s.kind==='html'){await http(s.home,h).catch(()=>{});await sleep(rnd(800,2000))}
+   const url=encodeURI(s.url.replace('{q}','\u0001').replace('{q}','\u0001')).split('%01').join(encodeURIComponent(q));
+   const r=await http(url,{...h,Referer:s.home+'/'});const items=P[s.kind](r,url).filter(x=>relevant(x[0],q));
+   rep.push(`${s.name}: ${items.length} نتیجه`);items.forEach(x=>found.push({site:s.name,title:x[0],price:x[1],url:x[2]}))}
+  catch(e){rep.push(`${s.name}: خطا (${e.status?'HTTP '+e.status:(e.message||'اتصال')})`)}}
+ if(found.length>=4&&!ACC.some(w=>norm(q).includes(w))){const m=found.map(x=>x.price).sort((a,b)=>a-b)[found.length>>1];found=found.filter(x=>x.price>=m*.4)}
+ const best={};found.forEach(x=>{if(!best[x.site]||x.price<best[x.site].price)best[x.site]=x});
+ const r=Object.values(best).sort((a,b)=>a.price-b.price).slice(0,5);
+ if(r.length)try{localStorage.setItem(key,JSON.stringify({t:Date.now(),r,rep}))}catch(e){}
+ return{r,rep,msg:'تموم شد'}}
+$('b').onclick=async()=>{const q=$('q').value.trim();if(!q)return;$('b').disabled=true;$('out').innerHTML='';
+ const d=await search(q);st(d.msg);const e=s=>s.replace(/</g,'&lt;');
+ $('out').innerHTML=(d.r.length?d.r.map((x,i)=>`<div class=g><div class=s>#${i+1} · ${x.site}</div><div>${e(x.title)}</div><div class=p>${x.price.toLocaleString('fa-IR')} تومان</div><a href="${x.url}" target=_blank>رفتن به سایت ↗</a></div>`).join(''):'<div class=g>چیزی پیدا نشد.</div>')+'<div class="g s">'+d.rep.join('<br>')+'</div>';$('b').disabled=false};
+</script>
