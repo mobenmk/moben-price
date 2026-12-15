@@ -11,11 +11,13 @@ const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const norm=s=>(s||'').replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/٬/g,',').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').toLowerCase().replace(/\s+/g,' ').trim();
 const ACC='قاب کاور گلس محافظ کابل شارژر هندزفری هدفون پایه کیف بند آداپتور برچسب اسکین پد ایرپاد'.split(' ');
 const UAS=['Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36','Mozilla/5.0 (Linux; Android 12; Redmi Note 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36','Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36'];
-const W='/?s={q}&post_type=product',H=(name,d,path,kind='html')=>({name,home:'https://'+d,url:'https://'+d+path,kind});
-const SITES=[H('دیجی‌کالا','www.digikala.com','','digikala'),H('ترب','torob.com','','torob'),H('ایمالز','emalls.ir','/جستجو~q~{q}'),H('تکنولایف','www.technolife.com','/product/list/search?query={q}'),
-H('آوانید','avanid.com',W),H('گوشی‌شاپ','gooshishop.com','/search?q={q}'),H('استپ موبایل','stepmobile.ir',W),H('جیتل','jetel.ir',W),H('کالاوما','kalaoma.com',W),H('تکنوسان','technosun.ir',W),H('فرفره','farfareh.com',W),H('موبونیو','mobonio.com',W)];
-SITES[0].url='https://api.digikala.com/v1/search/?q={q}';
-SITES[1].url='https://api.torob.com/v4/base-product/search/?page=0&sort=popularity&size=24&query={q}&q={q}&source=next';
+const mk=(name,d,urls)=>({name,home:'https://'+d,base:'https://'+d,urls,unit:'toman'});
+const WOO=d=>['https://'+d+'/?s={q}&post_type=product','https://'+d+'/search?q={q}'];
+const SITES=[Object.assign(mk('دیجی‌کالا','www.digikala.com',['https://api.digikala.com/v1/search/?q={q}','https://api.digikala.com/v1/categories/mobile-phone/search/?q={q}','https://www.digikala.com/search/?q={q}']),{unit:'rial'}),
+mk('ترب','torob.com',['https://api.torob.com/v4/base-product/search/?page=0&sort=popularity&size=24&query={q}&q={q}&source=next','https://torob.com/search/?query={q}']),
+mk('تکنولایف','www.technolife.com',['https://www.technolife.com/product/list/search?query={q}']),
+mk('گوشی‌شاپ','gooshishop.com',['https://gooshishop.com/search?q={q}','https://gooshishop.com/?s={q}&post_type=product']),
+mk('کالاوما','kalaoma.com',WOO('kalaoma.com')),mk('تکنوسان','technosun.ir',WOO('technosun.ir'))];
 async function http(url,h){const C=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;let r;
  if(C)r=await C.get({url,headers:h,connectTimeout:15000,readTimeout:20000});
  else r=await(await fetch('/proxy?url='+encodeURIComponent(url)+'&h='+encodeURIComponent(JSON.stringify(h)))).json();
@@ -35,27 +37,61 @@ function ph(r,base){const doc=new DOMParser().parseFromString(r.data,'text/html'
   const pr=ms.map(m=>{const v=+m[1].replace(/,/g,'');return m[2]==='ریال'?Math.floor(v/10):v}).filter(v=>v>=10000);if(!pr.length)return;
   let title='';[...[...n.querySelectorAll('h2,h3,h4')].map(h=>h.textContent),a.getAttribute('title')||'',a.textContent,...[...n.querySelectorAll('img')].map(i=>i.alt||'')].forEach(c=>{c=c.replace(/\s+/g,' ').trim();if(c.length>title.length&&c.length<200)title=c});
   if(title.length<6)return;seen.add(href);out.push([title,Math.min(...pr),href])});return out}
-const P={digikala:r=>(js(r).data?.products||[]).flatMap(p=>{try{return[[p.title_fa,Math.floor(p.default_variant.price.selling_price/10),'https://www.digikala.com'+p.url.uri]]}catch(e){return[]}}),
- torob:r=>(js(r).results||[]).filter(p=>p.price>0).map(p=>[p.name1||p.name2||'',+p.price,new URL(p.web_client_absolute_url||'','https://torob.com').href]),html:ph};
-function relevant(t,q){t=norm(t);q=norm(q);const ts=t.replace(/ /g,'');
- if(!(q.split(' ').every(w=>t.includes(w)||ts.includes(w))||ts.includes(q.replace(/ /g,''))))return false;return!(ACC.some(w=>t.includes(w))&&!ACC.some(w=>q.includes(w)))}
+const BR={'ردمی':'redmi','شیائومی':'xiaomi','شیایومی':'xiaomi','سامسونگ':'samsung','سامسونج':'samsung','آیفون':'iphone','ایفون':'iphone','اپل':'apple','هواوی':'huawei','پوکو':'poco','آنر':'honor','نوکیا':'nokia','موتورولا':'motorola','ریلمی':'realme','اینفینیکس':'infinix','تکنو':'tecno','گلکسی':'galaxy','نوت':'note','پرو':'pro','پلاس':'plus','اولترا':'ultra','مکس':'max','لایت':'lite','ایسوس':'asus','سونی':'sony'};
+const LT={'ای':'a','بی':'b','سی':'c','دی':'d','اف':'f','جی':'g','اس':'s','ام':'m','ان':'n','ایکس':'x','آر':'r'};
+const STOP=new Set(['گوشی','موبایل','مدل','phone','mobile','smartphone','قیمت','خرید','ارزان','ارزانترین','ارزون']);
+const RB={};Object.entries(BR).forEach(([k,v])=>(RB[v]=RB[v]||[]).push(k));
+const esc=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),sq=x=>norm(x).replace(/[\s\-_]/g,'');
+function smart(q){let s=' '+norm(q).replace(/[-_]/g,' ')+' ';
+ s=s.replace(/ وان پلاس /g,' oneplus ').replace(/ ال جی /g,' lg ');
+ s=s.replace(/(\s)(ایکس|ای|بی|سی|دی|اف|جی|اس|ام|ان|آر)\s*(\d+)/g,(m,a,l,n)=>a+LT[l]+n+' ');
+ s=s.replace(/\b([a-z])\s+(\d{1,3}[a-z]?)\b/g,'$1$2');
+ let tk=s.split(' ').filter(Boolean).map(w=>BR[w]||w);const keep=tk.filter(w=>!STOP.has(w));if(keep.length)tk=keep;
+ const qn=norm(q);return{q:qn,tokens:tk,search:tk.join(' '),acc:ACC.some(w=>qn.includes(w))}}
+function hit(title,w){const t=norm(title).replace(/[-_]/g,' ');
+ if(/\d/.test(w)){const p=esc(w).replace(/([a-z])(\d)/g,'$1\\s?$2');return new RegExp('(^|[^a-z0-9])'+p+'(?!\\d)').test(t)}
+ return [w,...(RB[w]||[])].some(a=>sq(title).includes(sq(a)))}
+function relevant(t,S,loose){const toks=loose?S.tokens.filter(w=>/\d/.test(w)):S.tokens;if(!toks.length||!toks.every(w=>hit(t,w)))return false;
+ return S.acc||!ACC.some(w=>norm(t).includes(w))}
+const TK=['title_fa','title','name1','name2','name','title_en'],PK=['selling_price','final_price','price','min_price','lowPrice'];
+function jw(d,out,s,dp=0){if(!d||dp>14)return;if(Array.isArray(d)){d.forEach(x=>jw(x,out,s,dp+1));return}if(typeof d!=='object')return;
+ const t=TK.map(k=>d[k]).find(v=>typeof v==='string'&&v.length>5);let p=null;
+ for(const k of PK){if(typeof d[k]==='number'&&d[k]>0){p=d[k];break}}
+ if(p===null&&d.default_variant&&d.default_variant.price&&typeof d.default_variant.price.selling_price==='number')p=d.default_variant.price.selling_price;
+ if(t&&p!==null){let u=d.url&&typeof d.url==='object'?d.url.uri:['web_client_absolute_url','url','uri','link','href'].map(k=>d[k]).find(v=>typeof v==='string'&&v);
+  try{out.push([t,s.unit==='rial'?Math.floor(p/10):Math.floor(p),new URL(u||'',s.base).href])}catch(e){}return}
+ Object.values(d).forEach(v=>{if(v&&typeof v==='object')jw(v,out,s,dp+1)})}
+function parse(r,url,s){const out=[],d=r.data;
+ if(d&&typeof d==='object'){jw(d,out,s);return out}
+ const t=String(d||'').trim();
+ if(t[0]==='{'||t[0]==='['){try{jw(JSON.parse(t),out,s)}catch(e){}return out}
+ const doc=new DOMParser().parseFromString(t,'text/html');
+ doc.querySelectorAll('script#__NEXT_DATA__,script[type="application/json"]').forEach(x=>{try{jw(JSON.parse(x.textContent),out,s)}catch(e){}});
+ return out.length?out:ph({data:t},url)}
 const st=m=>{$('st').hidden=false;$('st').textContent=m};
-async function search(q,fast){const F=JSON.parse(localStorage.getItem('fails')||'{}');const key='c:'+norm(q);
+async function search(q,fast){const S=smart(q),key='c:'+S.search,F=JSON.parse(localStorage.getItem('fails')||'{}');
  try{const c=JSON.parse(localStorage.getItem(key)||'null');if(!fast&&c&&c.r.length&&Date.now()-c.t<108e5)return{r:c.r,rep:c.rep,msg:'از حافظه (کمتر از ۳ ساعت پیش)'}}catch(e){}
- let found=[],rep=[];
- for(let i=0;i<SITES.length;i++){const s=SITES[i];if(fast&&(F[s.name]||0)>=3){rep.push(`${s.name}: رد شد (چند بار خطا داده)`);continue}st(`در حال بررسی ${s.name} (${i+1}/${SITES.length}) ...`);await sleep(fast?rnd(600,1600):rnd(1000,3000));
-  try{const h={'Accept-Language':'fa-IR,fa;q=0.9,en;q=0.8','User-Agent':UAS[Math.random()*UAS.length|0]};
-   if(s.kind==='html'){await http(s.home,h).catch(()=>{});await sleep(rnd(800,2000))}
-   const url=encodeURI(s.url.replace('{q}','\u0001').replace('{q}','\u0001')).split('%01').join(encodeURIComponent(q));
-   const r=await http(url,{...h,Referer:s.home+'/'});const items=P[s.kind](r,url).filter(x=>relevant(x[0],q));
-   rep.push(`${s.name}: ${items.length} نتیجه`);F[s.name]=0;items.forEach(x=>found.push({site:s.name,title:x[0],price:x[1],url:x[2]}))}
-  catch(e){F[s.name]=(F[s.name]||0)+1;rep.push(`${s.name}: خطا (${e.status?'HTTP '+e.status:(e.message||'اتصال')})`)}}
+ let raw=[],rep=['🔎 جستجو برای: «'+S.search+'»'];
+ for(let i=0;i<SITES.length;i++){const s=SITES[i];
+  if(fast&&(F[s.name]||0)>=3){rep.push(`${s.name}: رد شد (چند بار خطا داده)`);continue}
+  st(`«${S.search}» ← ${s.name} (${i+1}/${SITES.length}) ...`);await sleep(fast?rnd(600,1600):rnd(1000,3000));
+  const h={'Accept-Language':'fa-IR,fa;q=0.9,en;q=0.8','User-Agent':UAS[Math.random()*UAS.length|0]};let got=0,err='';
+  for(const tpl of s.urls){
+   try{const url=encodeURI(tpl.replace('{q}','\u0001').replace('{q}','\u0001')).split('%01').join(encodeURIComponent(S.search));
+    if(!tpl.includes('//api.')){await http(s.home,h).catch(()=>{});await sleep(rnd(800,1800))}
+    const r=await http(url,{...h,Referer:s.home+'/'}),items=parse(r,url,s);
+    if(items.length){items.forEach(x=>raw.push({site:s.name,title:x[0],price:x[1],url:x[2]}));got=items.length;err='';break}err='۰ محصول'}
+   catch(e){err=e.status?'HTTP '+e.status:(e.message||'اتصال')}}
+  rep.push(`${s.name}: ${got?got+' محصول':'خطا ('+err+')'}`);F[s.name]=got?0:(F[s.name]||0)+1}
  localStorage.setItem('fails',JSON.stringify(F));
- if(found.length>=4&&!ACC.some(w=>norm(q).includes(w))){const m=found.map(x=>x.price).sort((a,b)=>a-b)[found.length>>1];found=found.filter(x=>x.price>=m*.4)}
+ const seen=new Set();raw=raw.filter(x=>x.price>=10000&&!seen.has(x.url)&&seen.add(x.url));
+ let found=raw.filter(x=>relevant(x.title,S,false)),note='';
+ if(!found.length){found=raw.filter(x=>relevant(x.title,S,true));if(found.length)note='دقیقاً پیدا نشد؛ نزدیک‌ترین‌ها رو نشون دادم'}
+ if(found.length>=4&&!S.acc){const m=found.map(x=>x.price).sort((a,b)=>a-b)[found.length>>1];found=found.filter(x=>x.price>=m*.4)}
  const best={};found.forEach(x=>{if(!best[x.site]||x.price<best[x.site].price)best[x.site]=x});
- const r=Object.values(best).sort((a,b)=>a.price-b.price).slice(0,5);
+ const r=Object.values(best).sort((a,b)=>a.price-b.price).slice(0,5);rep.push(`جمعاً ${raw.length} محصول دیده شد، ${found.length} تا مرتبط بود`);
  if(r.length)try{localStorage.setItem(key,JSON.stringify({t:Date.now(),r,rep}))}catch(e){}
- return{r,rep,msg:'تموم شد'}}
+ return{r,rep,msg:note||'تموم شد'}}
 let busy=false;const e=s=>String(s).replace(/</g,'&lt;');
 $('b').onclick=async()=>{const q=$('q').value.trim();if(!q||busy)return;busy=true;$('b').disabled=true;$('out').innerHTML='';
  const d=await search(q);st(d.msg);
