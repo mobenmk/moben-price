@@ -3,8 +3,10 @@
 .g{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:22px;padding:16px;margin:12px auto;max-width:560px}
 h1{text-align:center;font-size:20px;margin:8px 0}input,button{font:inherit;border-radius:14px;border:1px solid rgba(255,255,255,.2);padding:13px;width:100%;background:rgba(0,0,0,.5);color:#fff}
 button{background:#fff;color:#000;font-weight:700;margin-top:10px;border:0}.p{font-size:19px;font-weight:700}.s{opacity:.65;font-size:13px}a{color:#ccc}
-</style><h1>🛒 مقایسه‌ی هوشمند قیمت</h1><div class=g><input id=q placeholder="مثلاً: Redmi A13 یا قاب گوشی سامسونگ"><button id=b>جستجو</button></div>
-<div class=g id=st hidden></div><div id=out></div><script>
+#tabs button{margin:0;background:rgba(255,255,255,.1);color:#fff}#tabs .on{background:#fff;color:#000}.g button+button{background:rgba(255,255,255,.12);color:#fff}</style><h1>🛒 مقایسه‌ی هوشمند قیمت</h1><div class=g id=tabs style="display:flex;gap:8px;padding:8px"><button id=t1 class=on>جستجو</button><button id=t2>لیست من</button></div>
+<div class=g id=st hidden></div>
+<div id=v1><div class=g><input id=q placeholder="مثلاً: Redmi A13 یا قاب گوشی سامسونگ"><button id=b>جستجو</button></div><div id=out></div></div>
+<div id=v2 hidden><div class=g><input id=wq placeholder="اسم گوشی، مثلاً Redmi A13"><button id=wa>افزودن به لیست</button><button id=wr>به‌روزرسانی همه‌ی قیمت‌ها</button></div><div id=wl></div></div><script>
 const $=i=>document.getElementById(i),sleep=ms=>new Promise(r=>setTimeout(r,ms)),rnd=(a,b)=>a+Math.random()*(b-a);
 const norm=s=>(s||'').replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/٬/g,',').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').toLowerCase().replace(/\s+/g,' ').trim();
 const ACC='قاب کاور گلس محافظ کابل شارژر هندزفری هدفون پایه کیف بند آداپتور برچسب اسکین پد ایرپاد'.split(' ');
@@ -14,8 +16,10 @@ const SITES=[H('دیجی‌کالا','www.digikala.com','','digikala'),H('ترب
 H('آوانید','avanid.com',W),H('گوشی‌شاپ','gooshishop.com','/search?q={q}'),H('استپ موبایل','stepmobile.ir',W),H('جیتل','jetel.ir',W),H('کالاوما','kalaoma.com',W),H('تکنوسان','technosun.ir',W),H('فرفره','farfareh.com',W),H('موبونیو','mobonio.com',W)];
 SITES[0].url='https://api.digikala.com/v1/search/?q={q}';
 SITES[1].url='https://api.torob.com/v4/base-product/search/?page=0&sort=popularity&size=24&query={q}&q={q}&source=next';
-async function http(url,h){const C=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;if(!C)throw{message:'فقط داخل اپ کار می‌کند'};
- const r=await C.get({url,headers:h,connectTimeout:15000,readTimeout:20000});if(r.status>=400)throw{status:r.status};return r}
+async function http(url,h){const C=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;let r;
+ if(C)r=await C.get({url,headers:h,connectTimeout:15000,readTimeout:20000});
+ else r=await(await fetch('/proxy?url='+encodeURIComponent(url)+'&h='+encodeURIComponent(JSON.stringify(h)))).json();
+ if(r.error)throw{message:r.error};if(r.status>=400)throw{status:r.status};return r}
 const js=r=>typeof r.data==='string'?JSON.parse(r.data):r.data;
 function ld(d,out,base){if(Array.isArray(d))return d.forEach(x=>ld(x,out,base));if(!d||typeof d!=='object')return;
  const t=d['@type'];if(t==='Product'||(Array.isArray(t)&&t.includes('Product'))){let o=d.offers||{};if(Array.isArray(o))o=o[0]||{};
@@ -36,22 +40,39 @@ const P={digikala:r=>(js(r).data?.products||[]).flatMap(p=>{try{return[[p.title_
 function relevant(t,q){t=norm(t);q=norm(q);const ts=t.replace(/ /g,'');
  if(!(q.split(' ').every(w=>t.includes(w)||ts.includes(w))||ts.includes(q.replace(/ /g,''))))return false;return!(ACC.some(w=>t.includes(w))&&!ACC.some(w=>q.includes(w)))}
 const st=m=>{$('st').hidden=false;$('st').textContent=m};
-async function search(q){const key='c:'+norm(q);
- try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c&&c.r.length&&Date.now()-c.t<108e5)return{r:c.r,rep:c.rep,msg:'از حافظه (کمتر از ۳ ساعت پیش)'}}catch(e){}
+async function search(q,fast){const F=JSON.parse(localStorage.getItem('fails')||'{}');const key='c:'+norm(q);
+ try{const c=JSON.parse(localStorage.getItem(key)||'null');if(!fast&&c&&c.r.length&&Date.now()-c.t<108e5)return{r:c.r,rep:c.rep,msg:'از حافظه (کمتر از ۳ ساعت پیش)'}}catch(e){}
  let found=[],rep=[];
- for(let i=0;i<SITES.length;i++){const s=SITES[i];st(`در حال بررسی ${s.name} (${i+1}/${SITES.length}) ...`);await sleep(rnd(1000,3000));
+ for(let i=0;i<SITES.length;i++){const s=SITES[i];if(fast&&(F[s.name]||0)>=3){rep.push(`${s.name}: رد شد (چند بار خطا داده)`);continue}st(`در حال بررسی ${s.name} (${i+1}/${SITES.length}) ...`);await sleep(fast?rnd(600,1600):rnd(1000,3000));
   try{const h={'Accept-Language':'fa-IR,fa;q=0.9,en;q=0.8','User-Agent':UAS[Math.random()*UAS.length|0]};
    if(s.kind==='html'){await http(s.home,h).catch(()=>{});await sleep(rnd(800,2000))}
    const url=encodeURI(s.url.replace('{q}','\u0001').replace('{q}','\u0001')).split('%01').join(encodeURIComponent(q));
    const r=await http(url,{...h,Referer:s.home+'/'});const items=P[s.kind](r,url).filter(x=>relevant(x[0],q));
-   rep.push(`${s.name}: ${items.length} نتیجه`);items.forEach(x=>found.push({site:s.name,title:x[0],price:x[1],url:x[2]}))}
-  catch(e){rep.push(`${s.name}: خطا (${e.status?'HTTP '+e.status:(e.message||'اتصال')})`)}}
+   rep.push(`${s.name}: ${items.length} نتیجه`);F[s.name]=0;items.forEach(x=>found.push({site:s.name,title:x[0],price:x[1],url:x[2]}))}
+  catch(e){F[s.name]=(F[s.name]||0)+1;rep.push(`${s.name}: خطا (${e.status?'HTTP '+e.status:(e.message||'اتصال')})`)}}
+ localStorage.setItem('fails',JSON.stringify(F));
  if(found.length>=4&&!ACC.some(w=>norm(q).includes(w))){const m=found.map(x=>x.price).sort((a,b)=>a-b)[found.length>>1];found=found.filter(x=>x.price>=m*.4)}
  const best={};found.forEach(x=>{if(!best[x.site]||x.price<best[x.site].price)best[x.site]=x});
  const r=Object.values(best).sort((a,b)=>a.price-b.price).slice(0,5);
  if(r.length)try{localStorage.setItem(key,JSON.stringify({t:Date.now(),r,rep}))}catch(e){}
  return{r,rep,msg:'تموم شد'}}
-$('b').onclick=async()=>{const q=$('q').value.trim();if(!q)return;$('b').disabled=true;$('out').innerHTML='';
- const d=await search(q);st(d.msg);const e=s=>s.replace(/</g,'&lt;');
- $('out').innerHTML=(d.r.length?d.r.map((x,i)=>`<div class=g><div class=s>#${i+1} · ${x.site}</div><div>${e(x.title)}</div><div class=p>${x.price.toLocaleString('fa-IR')} تومان</div><a href="${x.url}" target=_blank>رفتن به سایت ↗</a></div>`).join(''):'<div class=g>چیزی پیدا نشد.</div>')+'<div class="g s">'+d.rep.join('<br>')+'</div>';$('b').disabled=false};
+let busy=false;const e=s=>String(s).replace(/</g,'&lt;');
+$('b').onclick=async()=>{const q=$('q').value.trim();if(!q||busy)return;busy=true;$('b').disabled=true;$('out').innerHTML='';
+ const d=await search(q);st(d.msg);
+ $('out').innerHTML=(d.r.length?d.r.map((x,i)=>`<div class=g><div class=s>#${i+1} · ${e(x.site)}</div><div>${e(x.title)}</div><div class=p>${x.price.toLocaleString('fa-IR')} تومان</div><a href="${x.url}" target=_blank>رفتن به سایت ↗</a></div>`).join(''):'<div class=g>چیزی پیدا نشد.</div>')+'<div class="g s">'+d.rep.map(e).join('<br>')+'</div>';
+ $('b').disabled=false;busy=false};
+const tab=n=>{$('v1').hidden=n!=1;$('v2').hidden=n!=2;$('t1').className=n==1?'on':'';$('t2').className=n==2?'on':''};$('t1').onclick=()=>tab(1);$('t2').onclick=()=>tab(2);
+const WL=()=>JSON.parse(localStorage.getItem('wl')||'[]'),save=l=>localStorage.setItem('wl',JSON.stringify(l));
+const ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'همین الان':m<60?m+' دقیقه پیش':Math.round(m/60)+' ساعت پیش'};
+function draw(){$('wl').innerHTML=WL().map((w,i)=>{const d=w.prev&&w.price?w.price-w.prev:0;
+ return `<div class=g><div style="display:flex;justify-content:space-between"><b>${e(w.q)}</b><span onclick="del(${i})" style="cursor:pointer">✕</span></div>`+
+ (w.price?`<div class=p>${w.price.toLocaleString('fa-IR')} تومان ${d<0?'↓':d>0?'↑':''}</div><div class=s>${e(w.site)} · ${ago(w.t)}${d?' · تغییر: '+Math.abs(d).toLocaleString('fa-IR')+' تومان':''}</div><a href="${w.url}" target=_blank>رفتن به سایت ↗</a>`:`<div class=s>${w.t?'چیزی پیدا نشد':'هنوز بررسی نشده'}</div>`)+`</div>`}).join('')||'<div class="g s">لیست خالیه. اسم گوشی‌ها رو اضافه کن.</div>'}
+window.del=i=>{const l=WL();l.splice(i,1);save(l);draw()};
+async function refresh(idxs){if(busy)return;busy=true;
+ for(const i of idxs){const l=WL(),w=l[i];if(!w)continue;st(`در حال بررسی «${w.q}» ...`);const d=await search(w.q,true),b=d.r[0],l2=WL();
+  if(b){w.prev=w.price||0;w.price=b.price;w.site=b.site;w.url=b.url}w.t=Date.now();l2[i]=w;save(l2);draw()}
+ st('قیمت‌ها به‌روز شد ✅');busy=false}
+$('wa').onclick=async()=>{const q=$('wq').value.trim();if(!q||busy)return;const l=WL();l.push({q});save(l);$('wq').value='';draw();await refresh([l.length-1])};
+$('wr').onclick=()=>refresh(WL().map((_,i)=>i));
+draw();
 </script>
