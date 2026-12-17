@@ -19,8 +19,9 @@ jobs:
           java-version: 17
       - name: Build
         run: |
-          mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
           mkdir -p www && cp index.html www/
+          mkdir -p ~/.android
+          if [ -f debug.keystore ] && keytool -list -keystore debug.keystore -storepass android >/dev/null 2>&1; then cp debug.keystore ~/.android/debug.keystore; fi
           npm install
           npx cap add android
           npx cap sync android
